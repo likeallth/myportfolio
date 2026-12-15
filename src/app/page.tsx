@@ -798,7 +798,7 @@ export default function DashboardHome() {
                   🗓️ {ytdDeposits.year}년 당해 년도 계좌별 누적 입금액 현황
                 </h3>
                 <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginTop: '0.2rem' }}>
-                  당해 년도 입금액 기준 세액공제 납입 한도 달성률 및 잔여 입금 가능 금액
+                  당해 년도 입금액 기준 연간 납입 기준(연금저축 180+660 합산 600만원 / IRP 300만원 / 총 900만원) 달성률 및 잔여 한도 금액
                 </p>
               </div>
               <span className="badge badge-purple" style={{ fontSize: '0.85rem', padding: '0.4rem 0.8rem' }}>
@@ -839,7 +839,7 @@ export default function DashboardHome() {
                       />
                     </div>
                     <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: 'var(--text-muted)' }}>
-                      <span>세액공제 한도: ₩{(item.data.taxLimit / 10000).toLocaleString()}만</span>
+                      <span>연간 기준: ₩{item.data.taxLimit.toLocaleString()}</span>
                       <span>잔여 한도: <strong style={{ color: 'var(--color-primary)' }}>₩{item.data.remainingTaxLimit.toLocaleString()}</strong></span>
                     </div>
                   </div>
@@ -999,8 +999,9 @@ export default function DashboardHome() {
                 { label: '+300만원', value: 3000000 },
                 { label: '+600만원 (연간 한도)', value: 6000000 },
                 ...(ytdDeposits ? [
-                  { label: `180 잔여 한도(₩${(ytdDeposits.account180.remainingTaxLimit/10000).toLocaleString()}만)`, value: ytdDeposits.account180.remainingTaxLimit },
-                  { label: `660 잔여 한도(₩${(ytdDeposits.account660.remainingTaxLimit/10000).toLocaleString()}만)`, value: ytdDeposits.account660.remainingTaxLimit },
+                  { label: `180 잔여 한도(₩${ytdDeposits.account180.remainingTaxLimit.toLocaleString()})`, value: ytdDeposits.account180.remainingTaxLimit },
+                  { label: `660 잔여 한도(₩${ytdDeposits.account660.remainingTaxLimit.toLocaleString()})`, value: ytdDeposits.account660.remainingTaxLimit },
+                  { label: `IRP 잔여 한도(₩${ytdDeposits.accountIrp.remainingTaxLimit.toLocaleString()})`, value: ytdDeposits.accountIrp.remainingTaxLimit },
                 ] : []),
               ].map((btn, idx) => (
                 <button

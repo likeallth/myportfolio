@@ -47,6 +47,11 @@ const DEPOSIT_TYPES_180 = new Set(['당좌지준일괄입금']);
 const DEPOSIT_TYPES_660 = new Set(['이체입금', '계좌대체입금', '대체입금', 'CMS자동이체입금']);
 const DEPOSIT_TYPES_IRP = new Set(['이체입금', '계좌대체입금', '대체입금', 'CMS자동이체입금']);
 
+export const ANNUAL_LIMIT_180 = 4582000;
+export const ANNUAL_LIMIT_660 = 1418000;
+export const ANNUAL_LIMIT_IRP = 3000000;
+export const ANNUAL_LIMIT_TOTAL = ANNUAL_LIMIT_180 + ANNUAL_LIMIT_660 + ANNUAL_LIMIT_IRP; // 9,000,000
+
 const KST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 /**
@@ -348,10 +353,10 @@ export function calculateYtdMetrics(input: CalculateYtdInput): CalculateYtdResul
 
   const ytdDeposits: YtdDeposits = {
     year,
-    account180: buildAccountDeposit('180개인연금저축', acc180.ytdAmount, 6000000),
-    account660: buildAccountDeposit('660개인연금저축', acc660.ytdAmount, 6000000),
-    accountIrp: buildAccountDeposit('828개인IRP', accIrp.ytdAmount, 9000000),
-    total: buildAccountDeposit('전체', totalYtdAmount, 9000000),
+    account180: buildAccountDeposit('180개인연금저축', acc180.ytdAmount, ANNUAL_LIMIT_180),
+    account660: buildAccountDeposit('660개인연금저축', acc660.ytdAmount, ANNUAL_LIMIT_660),
+    accountIrp: buildAccountDeposit('828개인IRP', accIrp.ytdAmount, ANNUAL_LIMIT_IRP),
+    total: buildAccountDeposit('전체', totalYtdAmount, ANNUAL_LIMIT_TOTAL),
   };
 
   const totalByCategory = CATEGORIES.map((category, idx) => {
