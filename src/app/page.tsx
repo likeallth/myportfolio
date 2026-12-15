@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
+import { computeDonutSlices, describeDonutSlice } from '@/lib/chart';
 
 interface SummaryData {
   purchaseAmount: number;
@@ -131,77 +132,148 @@ interface DonutChartProps {
   isPercentageOnly?: boolean;
 }
 
-// Interactive SVG Donut Chart Component
+// Interactive SVG Donut Chart Component with on-slice % labels and horizontal bar breakdown
 function DonutChart({ title, totalLabel, totalValue, segments, isPercentageOnly = false }: DonutChartProps) {
-  const radius = 50;
-  const circumference = 2 * Math.PI * radius; // ~314.16
+  const [hoveredName, setHoveredName] = useState<string | null>(null);
 
-  // Clean segments with positive value/percentage
-  const validSegments = segments.filter(s => s.percentage > 0);
-  const totalPercentage = validSegments.reduce((sum, s) => sum + s.percentage, 0);
+  const slices = computeDonutSlices(segments, 80, 80, 68, 42);
+  const isEmpty = slices.length === 0;
+  const hoveredSeg = hoveredName ? segments.find((s) => s.name === hoveredName) : null;
 
-  // If sum of percentages is 0 (or empty), show a fallback gray circle
-  const isEmpty = totalPercentage <= 0;
-
-  let cumulativePercent = 0;
+  const formatHoverValue = (val: number) =>
+    val >= 10000 ? `₩${Math.round(val / 10000).toLocaleString()}만` : `₩${Math.round(val).toLocaleString()}`;
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem', alignItems: 'center', background: 'rgba(255,255,255,0.01)', padding: '1.25rem', borderRadius: '16px', border: '1px solid var(--border-color)', width: '100%' }}>
-      <h3 style={{ fontSize: '0.9rem', fontWeight: 600, color: 'var(--text-primary)', textAlign: 'center', marginBottom: '0.25rem' }}>{title}</h3>
-      
+      <h3 style={{ fontSize: '0.95rem', fontWeight: 600, color: 'var(--text-primary)', textAlign: 'center', marginBottom: '0.25rem' }}>{title}</h3>
+
       <div className="donut-svg-wrapper">
-        <svg viewBox="0 0 120 120" className="donut-svg" width="100%" height="100%">
-          {/* Base circle background */}
-          <circle cx="60" cy="60" r={radius} fill="transparent" stroke="rgba(255,255,255,0.03)" strokeWidth="10" />
-          
+        <svg viewBox="0 0 160 160" className="donut-svg" width="100%" height="100%">
+          {/* Base empty ring */}
+          <circle cx="80" cy="80" r="55" fill="none" stroke="rgba(255,255,255,0.06)" strokeWidth="26" />
+
           {isEmpty ? (
-            <circle cx="60" cy="60" r={radius} fill="transparent" stroke="rgba(255,255,255,0.1)" strokeWidth="10" />
+            <circle cx="80" cy="80" r="55" fill="none" stroke="rgba(255,255,255,0.1)" strokeWidth="26" />
           ) : (
-            validSegments.map((seg, idx) => {
-              // Normalize percentage to sum to 100% for drawing if the total exceeds or is below slightly due to rounding
-              const normPct = (seg.percentage / totalPercentage) * 100;
-              const strokeLength = (circumference * normPct) / 100;
-              const strokeOffset = circumference - (circumference * cumulativePercent) / 100;
-              cumulativePercent += normPct;
-              
+            slices.map((slice, idx) => {
+              const isHovered = hoveredName === slice.name;
+              const isDimmed = hoveredName !== null && !isHovered;
+
               return (
-                <circle
+                <g
                   key={idx}
-                  className="donut-segment"
-                  cx="60"
-                  cy="60"
-                  r={radius}
-                  fill="transparent"
-                  stroke={seg.color}
-                  strokeWidth="10"
-                  strokeDasharray={`${strokeLength} ${circumference}`}
-                  strokeDashoffset={strokeOffset}
-                  strokeLinecap="round"
-                />
+                  className="donut-slice"
+                  style={{ opacity: isDimmed ? 0.38 : 1 }}
+                  onMouseEnter={() => setHoveredName(slice.name)}
+                  onMouseLeave={() => setHoveredName(null)}
+                >
+                  {slice.isFullCircle ? (
+                    <circle
+                      cx="80"
+                      cy="80"
+                      r="55"
+                      fill="none"
+                      stroke={slice.color}
+                      strokeWidth={isHovered ? 29 : 26}
+                    />
+                  ) : (
+                    <path
+                      d={isHovered ? describeDonutSlice(80, 80, 72, 42, slice.startAngle, slice.endAngle) : slice.path}
+                      fill={slice.color}
+                      stroke="#0d122c"
+                      strokeWidth="1.5"
+                    />
+                  )}
+                  {slice.showLabel && (
+                    <text
+                      x={slice.labelX}
+                      y={slice.labelY}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      fill={slice.color === '#eab308' ? '#0f172a' : '#ffffff'}
+                      fontSize="9.5"
+                      fontWeight="700"
+                      style={{
+                        pointerEvents: 'none',
+                        textShadow: slice.color === '#eab308' ? 'none' : '0 1px 2px rgba(0,0,0,0.6)',
+                      }}
+                    >
+                      {Math.round(slice.percentage)}%
+                    </text>
+                  )}
+                </g>
               );
             })
           )}
         </svg>
-        <div className="donut-center-text" style={{ width: '120px' }}>
-          <span className="donut-center-label">{totalLabel}</span>
-          <span className="donut-center-value" style={{ fontSize: '0.9rem', wordBreak: 'break-all' }}>{totalValue}</span>
+
+        <div className="donut-center-text" style={{ width: '96px' }}>
+          {hoveredSeg ? (
+            <>
+              <span className="donut-center-label" style={{ color: hoveredSeg.color, fontWeight: 700, fontSize: '0.75rem' }}>
+                {hoveredSeg.name}
+              </span>
+              <span className="donut-center-value" style={{ fontSize: '1.05rem', fontWeight: 800 }}>
+                {hoveredSeg.percentage.toFixed(1)}%
+              </span>
+              {!isPercentageOnly && hoveredSeg.value > 0 && (
+                <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: '0.1rem' }}>
+                  {formatHoverValue(hoveredSeg.value)}
+                </span>
+              )}
+            </>
+          ) : (
+            <>
+              <span className="donut-center-label">{totalLabel}</span>
+              <span className="donut-center-value" style={{ fontSize: '0.95rem', wordBreak: 'break-all' }}>{totalValue}</span>
+            </>
+          )}
         </div>
       </div>
 
-      <div className="donut-legend" style={{ gap: '0.4rem', marginTop: '0.5rem' }}>
+      {/* Horizontal proportional bar breakdown rows */}
+      <div className="donut-legend" style={{ gap: '0.5rem', marginTop: '0.35rem' }}>
         {segments.map((seg, idx) => {
+          const isHovered = hoveredName === seg.name;
+          const barWidth = Math.min(100, Math.max(0, seg.percentage));
+
           return (
-            <div key={idx} className="donut-legend-item" style={{ fontSize: '0.8rem', padding: '0.15rem 0' }}>
-              <span className="donut-legend-label">
-                <span className="donut-legend-dot" style={{ backgroundColor: seg.color }}></span>
-                <span style={{ fontWeight: 500, color: 'var(--text-secondary)' }}>{seg.name}</span>
-              </span>
-              <span className="donut-legend-amount" style={{ fontSize: '0.8rem' }}>
-                {isPercentageOnly || seg.value === 0 ? '' : `₩${Math.round(seg.value).toLocaleString()}`}
-                <span className="donut-legend-pct" style={{ marginLeft: isPercentageOnly || seg.value === 0 ? '0' : '0.4rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-                  {seg.percentage.toFixed(1)}%
+            <div
+              key={idx}
+              className={`donut-legend-row ${isHovered ? 'active' : ''}`}
+              onMouseEnter={() => setHoveredName(seg.name)}
+              onMouseLeave={() => setHoveredName(null)}
+            >
+              <div className="donut-legend-item" style={{ fontSize: '0.8rem', padding: 0, borderBottom: 'none' }}>
+                <span className="donut-legend-label">
+                  <span className="donut-legend-dot" style={{ backgroundColor: seg.color }}></span>
+                  <span style={{ fontWeight: 600, color: isHovered ? 'var(--text-primary)' : 'var(--text-secondary)' }}>{seg.name}</span>
                 </span>
-              </span>
+                <span className="donut-legend-amount" style={{ fontSize: '0.8rem' }}>
+                  {isPercentageOnly || seg.value === 0 ? '' : `₩${Math.round(seg.value).toLocaleString()}`}
+                  <span
+                    className="donut-legend-pct"
+                    style={{
+                      marginLeft: isPercentageOnly || seg.value === 0 ? '0' : '0.45rem',
+                      fontWeight: 700,
+                      color: seg.percentage > 0 ? seg.color : 'var(--text-muted)',
+                    }}
+                  >
+                    {seg.percentage.toFixed(1)}%
+                  </span>
+                </span>
+              </div>
+              <div style={{ height: '6px', width: '100%', background: 'rgba(255,255,255,0.07)', borderRadius: '999px', overflow: 'hidden', marginTop: '0.35rem' }}>
+                <div
+                  style={{
+                    height: '100%',
+                    width: `${barWidth}%`,
+                    backgroundColor: seg.color,
+                    borderRadius: '999px',
+                    transition: 'width 0.5s ease',
+                  }}
+                />
+              </div>
             </div>
           );
         })}

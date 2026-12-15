@@ -556,17 +556,37 @@ h1, h2, h3, h4, h5, h6 {
 
 .donut-svg-wrapper {
   position: relative;
-  width: 180px;
-  height: 180px;
+  width: 196px;
+  height: 196px;
   margin: 0 auto;
 }
 
 .donut-svg {
-  transform: rotate(-90deg);
+  overflow: visible;
 }
 
-.donut-segment {
-  transition: stroke-dasharray 0.5s ease, stroke-dashoffset 0.5s ease;
+.donut-slice {
+  cursor: pointer;
+  transition: opacity 0.2s ease, filter 0.2s ease;
+}
+
+.donut-slice:hover {
+  filter: brightness(1.12);
+}
+
+.donut-legend-row {
+  padding: 0.45rem 0.6rem;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: rgba(255, 255, 255, 0.015);
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.donut-legend-row:hover,
+.donut-legend-row.active {
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.14);
 }
 
 .donut-center-text {
