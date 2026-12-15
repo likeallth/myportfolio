@@ -323,7 +323,7 @@ export default function DashboardHome() {
   const fetchDashboardData = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch('/api/dashboard');
+      const res = await fetch('/api/dashboard', { cache: 'no-store' });
       if (res.ok) {
         const result = await res.json();
         setData(result);
@@ -447,22 +447,19 @@ export default function DashboardHome() {
 
   const selectedAccShortName = selectedChartAcc === '전체' ? '전체' : selectedChartAcc.replace('개인연금저축', '').replace('개인', '');
 
-  // 2026년 당해년도 누적 입금액 기준 자산 배분 비중 데이터
-  const ytdAlloc180 = (ytdAllocations && ytdAllocations['180개인연금저축']) || [
-    { category: '주식', amount: 639250, ratio: 56.77 },
-    { category: '채권', amount: 75350, ratio: 6.69 },
-    { category: '금(Gold)', amount: 31840, ratio: 2.83 },
-    { category: '현금성 자산', amount: 379560, ratio: 33.71 },
-  ];
-  const ytdAlloc660 = (ytdAllocations && ytdAllocations['660개인연금저축']) || [
-    { category: '주식', amount: 162700, ratio: 42.70 },
+  // 당해년도 누적 입금액 기준 자산 배분 비중 데이터
+  const ytdYear = ytdDeposits?.year ?? new Date().getFullYear();
+  const emptyYtdAlloc: YtdCategoryAlloc[] = [
+    { category: '주식', amount: 0, ratio: 0 },
     { category: '채권', amount: 0, ratio: 0 },
-    { category: '금(Gold)', amount: 34995, ratio: 9.18 },
-    { category: '현금성 자산', amount: 183305, ratio: 48.11 },
+    { category: '금(Gold)', amount: 0, ratio: 0 },
+    { category: '현금성 자산', amount: 0, ratio: 0 },
   ];
+  const ytdAlloc180 = (ytdAllocations && ytdAllocations['180개인연금저축']) || emptyYtdAlloc;
+  const ytdAlloc660 = (ytdAllocations && ytdAllocations['660개인연금저축']) || emptyYtdAlloc;
 
-  const ytdTotal180 = ytdDeposits?.account180.ytdAmount || 1126000;
-  const ytdTotal660 = ytdDeposits?.account660.ytdAmount || 381000;
+  const ytdTotal180 = ytdDeposits?.account180.ytdAmount ?? 0;
+  const ytdTotal660 = ytdDeposits?.account660.ytdAmount ?? 0;
 
   const ytdSegments180: DonutSegment[] = ytdAlloc180.map(a => {
     let color = '#10b981';
@@ -481,7 +478,7 @@ export default function DashboardHome() {
   });
 
   // Future Deposit Calculator Algorithm (Based on Current Year Deposit Allocation)
-  const futureYtdAccAllocs = (ytdAllocations && ytdAllocations[futureDepositAcc]) || ytdAlloc180;
+  const futureYtdAccAllocs = (ytdAllocations && ytdAllocations[futureDepositAcc]) || emptyYtdAlloc;
   const futureCurrentTotalEval = futureYtdAccAllocs.reduce((sum, a) => sum + a.amount, 0);
   const futureNewTotalEval = futureCurrentTotalEval + futureDepositInput;
 
@@ -788,7 +785,7 @@ export default function DashboardHome() {
             📅 당해 년도 누적 입금액 기준 계좌별 포트폴리오 & 향후 추가 입금 분배 가이드
           </h2>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem', marginTop: '0.25rem' }}>
-            당해 년도(2026년) 누적 입금액 현황 및 180 / 660 계좌별 투자 비중 비교, 향후 신규 입금액 추가 분배 가이드
+            당해 년도({ytdYear}년) 누적 입금액 현황 및 180 / 660 계좌별 투자 비중 비교, 향후 신규 입금액 추가 분배 가이드
           </p>
         </div>
 
@@ -805,7 +802,7 @@ export default function DashboardHome() {
                 </p>
               </div>
               <span className="badge badge-purple" style={{ fontSize: '0.85rem', padding: '0.4rem 0.8rem' }}>
-                2026년 합계 누적 입금: ₩{ytdDeposits.total.ytdAmount.toLocaleString()}원
+                {ytdDeposits.year}년 합계 누적 입금: ₩{ytdDeposits.total.ytdAmount.toLocaleString()}원
               </span>
             </div>
 
@@ -814,7 +811,7 @@ export default function DashboardHome() {
                 { data: ytdDeposits.account180, badgeClass: 'badge-blue', title: '180 개인연금저축' },
                 { data: ytdDeposits.account660, badgeClass: 'badge-purple', title: '660 개인연금저축' },
                 { data: ytdDeposits.accountIrp, badgeClass: 'badge-green', title: '828 개인IRP' },
-                { data: ytdDeposits.total, badgeClass: 'badge-yellow', title: '2026년 전체 누적 입금' },
+                { data: ytdDeposits.total, badgeClass: 'badge-yellow', title: `${ytdDeposits.year}년 전체 누적 입금` },
               ].map((item, idx) => (
                 <div key={idx} style={{ background: 'rgba(255,255,255,0.015)', borderRadius: '14px', border: '1px solid var(--border-color)', padding: '1.25rem', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -855,9 +852,9 @@ export default function DashboardHome() {
         {/* 5-2. 180 vs 660 Side-by-Side Account Current Year Portfolio Ratio Comparison Charts */}
         <div className="glass-panel" style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
           <div>
-            <h3 style={{ fontSize: '1.2rem', color: 'var(--text-primary)' }}>📊 180 개인연금 vs 660 개인연금 당해년도(2026년) 입금액 포트폴리오 비율 비교</h3>
+            <h3 style={{ fontSize: '1.2rem', color: 'var(--text-primary)' }}>📊 180 개인연금 vs 660 개인연금 당해년도({ytdYear}년) 입금액 포트폴리오 비율 비교</h3>
             <p style={{ color: 'var(--text-secondary)', fontSize: '0.85rem', marginTop: '0.2rem' }}>
-              2026년 당해년도 누적 입금액 기준(180 계좌 ₩1,126,000 / 660 계좌 ₩381,000) 자산군(주식, 채권, 금, 현금) 구성비 시각화
+              {ytdYear}년 당해년도 누적 입금액 기준(180 계좌 ₩{ytdTotal180.toLocaleString()} / 660 계좌 ₩{ytdTotal660.toLocaleString()}) 자산군(주식, 채권, 금, 현금) 구성비 시각화
             </p>
           </div>
 
@@ -865,13 +862,13 @@ export default function DashboardHome() {
             {/* 180 Account Donut Box (Current Year) */}
             <div style={{ background: 'rgba(255,255,255,0.015)', padding: '1.25rem', borderRadius: '16px', border: '1px solid #2563eb', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h4 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#60a5fa' }}>🔷 180 계좌 2026년 입금 포트폴리오</h4>
+                <h4 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#60a5fa' }}>🔷 180 계좌 {ytdYear}년 입금 포트폴리오</h4>
                 <span className="badge badge-blue">당해년도 입금액 ₩{ytdTotal180.toLocaleString()}</span>
               </div>
               <DonutChart
                 title="180 계좌 당해년도 입금액 비중"
-                totalLabel="2026년 입금액"
-                totalValue={`₩${(ytdTotal180 / 10000).toFixed(1)}만`}
+                totalLabel={`${ytdYear}년 입금액`}
+                totalValue={ytdTotal180 >= 10000 ? `₩${(ytdTotal180 / 10000).toFixed(1)}만` : `₩${ytdTotal180.toLocaleString()}`}
                 segments={ytdSegments180}
               />
             </div>
@@ -879,13 +876,13 @@ export default function DashboardHome() {
             {/* 660 Account Donut Box (Current Year) */}
             <div style={{ background: 'rgba(255,255,255,0.015)', padding: '1.25rem', borderRadius: '16px', border: '1px solid #8b5cf6', display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <h4 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#c084fc' }}>🔮 660 계좌 2026년 입금 포트폴리오</h4>
+                <h4 style={{ fontSize: '1.1rem', fontWeight: 700, color: '#c084fc' }}>🔮 660 계좌 {ytdYear}년 입금 포트폴리오</h4>
                 <span className="badge badge-purple">당해년도 입금액 ₩{ytdTotal660.toLocaleString()}</span>
               </div>
               <DonutChart
                 title="660 계좌 당해년도 입금액 비중"
-                totalLabel="2026년 입금액"
-                totalValue={`₩${(ytdTotal660 / 10000).toFixed(1)}만`}
+                totalLabel={`${ytdYear}년 입금액`}
+                totalValue={ytdTotal660 >= 10000 ? `₩${(ytdTotal660 / 10000).toFixed(1)}만` : `₩${ytdTotal660.toLocaleString()}`}
                 segments={ytdSegments660}
               />
             </div>
@@ -893,7 +890,7 @@ export default function DashboardHome() {
 
           {/* Side-by-Side Category Ratio Bar Comparison */}
           <div style={{ background: 'rgba(255,255,255,0.01)', padding: '1.25rem', borderRadius: '14px', border: '1px solid var(--border-color)' }}>
-            <h4 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '1rem' }}>⚖️ 180 계좌 vs 660 계좌 당해년도(2026년) 자산군별 비중 상세 비교</h4>
+            <h4 style={{ fontSize: '1rem', fontWeight: 600, marginBottom: '1rem' }}>⚖️ 180 계좌 vs 660 계좌 당해년도({ytdYear}년) 자산군별 비중 상세 비교</h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '1rem' }}>
               {['주식', '채권', '금(Gold)', '현금성 자산'].map((cat, idx) => {
                 const item180 = ytdAlloc180.find(a => a.category === cat) || { ratio: 0, amount: 0 };

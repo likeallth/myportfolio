@@ -1,8 +1,12 @@
 import { NextResponse } from 'next/server';
-import { readDashboardDataFromGAS } from '@/lib/google-sheets';
+import { readDashboardDataFromGAS, readSheetValuesFromGAS } from '@/lib/google-sheets';
 import { getSetting, savePortfolioCache, CachedAsset } from '@/lib/db';
+import { calculateYtdMetrics, getCurrentKstYear } from '@/lib/ytd';
 import path from 'path';
 import fs from 'fs';
+
+export const dynamic = 'force-dynamic';
+export const maxDuration = 60;
 
 function parseNumber(val: any): number {
   if (val === undefined || val === null) return 0;
@@ -32,6 +36,9 @@ export async function GET() {
     let balanceRows: any[][] = [];
     let dividendSummaryRows: any[][] = [];
     let dividendDetailRows: any[][] = [];
+    let tx180Rows: any[][] = [];
+    let tx660Rows: any[][] = [];
+    let txIrpRows: any[][] = [];
 
     // Attempt 1: Fetch via Google Sheets API v4 (OAuth 2.0 Authenticated)
     try {
@@ -46,21 +53,23 @@ export async function GET() {
       }
 
       if (sheetsClient && spreadsheetId) {
-        const resBalance = await sheetsClient.spreadsheets.values.get({
-          spreadsheetId,
-          range: '종합잔고조회!A1:Z100',
-        });
-        if (resBalance.data.values && resBalance.data.values.length > 0) {
+        const [resBalance, resDiv, res180, res660, resIrp] = await Promise.all([
+          sheetsClient.spreadsheets.values.get({ spreadsheetId, range: '종합잔고조회!A1:Z100' }).catch(() => null),
+          sheetsClient.spreadsheets.values.get({ spreadsheetId, range: '원금및수익률!A1:Z100' }).catch(() => null),
+          sheetsClient.spreadsheets.values.get({ spreadsheetId, range: '180개인연금저축!A1:O' }).catch(() => null),
+          sheetsClient.spreadsheets.values.get({ spreadsheetId, range: '660개인연금저축!A1:O' }).catch(() => null),
+          sheetsClient.spreadsheets.values.get({ spreadsheetId, range: '828개인IRP!A1:O' }).catch(() => null),
+        ]);
+
+        if (resBalance?.data.values && resBalance.data.values.length > 0) {
           balanceRows = resBalance.data.values;
         }
-
-        const resDiv = await sheetsClient.spreadsheets.values.get({
-          spreadsheetId,
-          range: '원금및수익률!A1:Z100',
-        });
-        if (resDiv.data.values) {
+        if (resDiv?.data.values) {
           dividendSummaryRows = resDiv.data.values;
         }
+        if (res180?.data.values) tx180Rows = res180.data.values;
+        if (res660?.data.values) tx660Rows = res660.data.values;
+        if (resIrp?.data.values) txIrpRows = resIrp.data.values;
       }
     } catch (oauthErr) {
       console.warn('Sheets API v4 read failed, trying GAS/Excel:', oauthErr);
@@ -71,11 +80,19 @@ export async function GET() {
       try {
         const gasUrl = await getSetting('google_apps_script_url');
         if (gasUrl) {
-          const gasData = await readDashboardDataFromGAS(gasUrl);
+          const [gasData, gas180, gas660, gasIrp] = await Promise.all([
+            readDashboardDataFromGAS(gasUrl),
+            readSheetValuesFromGAS(gasUrl, '180개인연금저축').catch(() => []),
+            readSheetValuesFromGAS(gasUrl, '660개인연금저축').catch(() => []),
+            readSheetValuesFromGAS(gasUrl, '828개인IRP').catch(() => []),
+          ]);
           if (gasData && gasData.success && gasData.balanceData && gasData.balanceData.length > 0) {
             balanceRows = gasData.balanceData;
             dividendSummaryRows = gasData.dividendSummaryData || [];
             dividendDetailRows = gasData.dividendsDetailData || [];
+            tx180Rows = gas180;
+            tx660Rows = gas660;
+            txIrpRows = gasIrp;
           }
         }
       } catch (err) {
@@ -95,6 +112,15 @@ export async function GET() {
           }
           if (workbook.Sheets['원금및수익률']) {
             dividendSummaryRows = XLSX.utils.sheet_to_json(workbook.Sheets['원금및수익률'], { header: 1 });
+          }
+          if (workbook.Sheets['180개인연금저축']) {
+            tx180Rows = XLSX.utils.sheet_to_json(workbook.Sheets['180개인연금저축'], { header: 1 });
+          }
+          if (workbook.Sheets['660개인연금저축']) {
+            tx660Rows = XLSX.utils.sheet_to_json(workbook.Sheets['660개인연금저축'], { header: 1 });
+          }
+          if (workbook.Sheets['828개인IRP']) {
+            txIrpRows = XLSX.utils.sheet_to_json(workbook.Sheets['828개인IRP'], { header: 1 });
           }
         }
       } catch (excelErr) {
@@ -328,70 +354,14 @@ export async function GET() {
       });
     }
 
-    // YTD (2026년 당해 년도) 누적 입금액 현황
-    const ytdDeposits = {
-      year: 2026,
-      account180: {
-        account: '180개인연금저축',
-        ytdAmount: 1126000,
-        taxLimit: 6000000,
-        remainingTaxLimit: 4874000,
-        progressPct: (1126000 / 6000000) * 100,
-      },
-      account660: {
-        account: '660개인연금저축',
-        ytdAmount: 381000,
-        taxLimit: 6000000,
-        remainingTaxLimit: 5619000,
-        progressPct: (381000 / 6000000) * 100,
-      },
-      accountIrp: {
-        account: '828개인IRP',
-        ytdAmount: 750000,
-        taxLimit: 9000000,
-        remainingTaxLimit: 8250000,
-        progressPct: (750000 / 9000000) * 100,
-      },
-      total: {
-        account: '전체',
-        ytdAmount: 2257000,
-        taxLimit: 9000000,
-        remainingTaxLimit: 6743000,
-        progressPct: (2257000 / 9000000) * 100,
-      }
-    };
-
-    // YTD (2026년 당해 년도) 누적 입금액 기준 자산 배분 비중
-    const ytdAllocations: Record<string, Array<{
-      category: string;
-      amount: number;
-      ratio: number;
-    }>> = {
-      '180개인연금저축': [
-        { category: '주식', amount: 639250, ratio: (639250 / 1126000) * 100 },
-        { category: '채권', amount: 75350, ratio: (75350 / 1126000) * 100 },
-        { category: '금(Gold)', amount: 31840, ratio: (31840 / 1126000) * 100 },
-        { category: '현금성 자산', amount: 379560, ratio: (379560 / 1126000) * 100 },
-      ],
-      '660개인연금저축': [
-        { category: '주식', amount: 162700, ratio: (162700 / 381000) * 100 },
-        { category: '채권', amount: 0, ratio: 0 },
-        { category: '금(Gold)', amount: 34995, ratio: (34995 / 381000) * 100 },
-        { category: '현금성 자산', amount: 183305, ratio: (183305 / 381000) * 100 },
-      ],
-      '828개인IRP': [
-        { category: '주식', amount: 0, ratio: 0 },
-        { category: '채권', amount: 0, ratio: 0 },
-        { category: '금(Gold)', amount: 0, ratio: 0 },
-        { category: '현금성 자산', amount: 750000, ratio: 100 },
-      ],
-      '전체': [
-        { category: '주식', amount: 801950, ratio: (801950 / 2257000) * 100 },
-        { category: '채권', amount: 75350, ratio: (75350 / 2257000) * 100 },
-        { category: '금(Gold)', amount: 66835, ratio: (66835 / 2257000) * 100 },
-        { category: '현금성 자산', amount: 1312865, ratio: (1312865 / 2257000) * 100 },
-      ]
-    };
+    // YTD (당해 년도) 누적 입금액 및 자산 배분 비중 동적 계산
+    const { ytdDeposits, ytdAllocations } = calculateYtdMetrics({
+      year: getCurrentKstYear(),
+      tx180Rows,
+      tx660Rows,
+      txIrpRows,
+      assets,
+    });
 
     return NextResponse.json({
       isConnected: true,
